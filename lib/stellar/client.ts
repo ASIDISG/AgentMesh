@@ -116,6 +116,6 @@ export class StellarTestnetClient {
   }
 }
 
-function sanitizeTaskId(taskId: string): string {
+export function sanitizeTaskId(taskId: string): string {
   return taskId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12) || "task";
 }

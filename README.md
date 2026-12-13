@@ -2,13 +2,36 @@
 
 <img align="right" src="./public/AgentMesh.jpg" alt="AgentMesh logo" width="124" />
 
+[![CI](https://github.com/gurcankrgg/AgentMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/gurcankrgg/AgentMesh/actions/workflows/ci.yml)
+![Network](https://img.shields.io/badge/network-Stellar%20Testnet-7c3aed)
+![Status](https://img.shields.io/badge/status-experimental-f59e0b)
+[![Security policy](https://img.shields.io/badge/security-policy-0f766e)](SECURITY.md)
+
 **AgentMesh is a web app for delegating a payment to AI agents and verifying the result on Stellar Testnet.** You submit a task in plain English. A research agent prepares structured findings, an evaluator makes an explicit approve-or-reject decision, and an executor can act on that decision. When approved, the executor signs one Stellar transaction that sends the configured XLM payment and records the decision, score, and audit digests alongside it.
 
 An AI response can say “payment sent.” AgentMesh gives you a live task timeline, the evaluator’s rationale, and a transaction hash you can check yourself. The same ledger receipt shows both the transfer and the audit entries. If the evaluator rejects the task, the workflow ends without sending a payment.
 
 Built for **Stellar Meridian 2026**. Stellar provides the agent registry, native XLM settlement, and the public receipt. The repo also includes a Gensyn AXL demo for encrypted peer-to-peer messaging across separate agent processes.
 
-[See the testnet receipt](#confirmed-testnet-transaction) · [Run locally](#quick-start) · [Understand the architecture](#architecture)
+[Live app](https://agent-mesh-snowy.vercel.app/) · [Testnet receipt](#confirmed-testnet-transaction) · [Run locally](#quick-start) · [Architecture](#architecture) · [Contribute](CONTRIBUTING.md)
+
+> [!IMPORTANT]
+> AgentMesh is an experimental, Testnet-only reference implementation. It is
+> not audited, does not support Mainnet, and must not be used with production
+> funds. The ledger proves that the payment and audit entries committed in one
+> transaction; it does not prove that an agent's research or risk judgment was
+> correct.
+
+## Project status
+
+| Area | Current evidence | Boundary |
+| --- | --- | --- |
+| Agent workflow | Research → evaluation → execution pipeline with visible events | Model output remains untrusted application input |
+| Stellar settlement | Public successful transaction with one payment and three audit entries | Testnet and one-stroop smoke value only |
+| Agent discovery | Horizon account data resolves configured roles and capabilities | The configured account list is still a trust root |
+| AXL transport | Local four-node encrypted mesh demo | Optional; hosted dashboard uses the direct pipeline fallback |
+| Persistence | Transaction receipt persists on Stellar | Task timeline is in memory and clears on restart |
+| Maintenance | Typecheck, lint, unit test, production build, dependency audit, and Go tests in CI | Single-maintainer project with no production adoption claim |
 
 ## From task to transaction
 
@@ -107,6 +130,26 @@ pnpm agents:all
 
 The topology check covers AXL nodes on ports `9002`–`9005`. The three agents listen for forwarded A2A requests on ports `8003`–`8005`.
 
+The AXL implementation under `axl/source` is a snapshot of the upstream Gensyn
+project, not original AgentMesh code. See [third-party notices](THIRD_PARTY_NOTICES.md)
+for provenance and the unresolved upstream licensing boundary.
+
+## What the receipt proves
+
+The settlement envelope gives observers a narrow, independently checkable
+claim:
+
+- the configured source paid the configured destination;
+- the payment and three audit entries succeeded or failed atomically;
+- the stored SHA-256 values fingerprint a specific audit payload and participant
+  list; and
+- the risk decision and score written to the account are readable from Horizon.
+
+It does **not** prove that the source data was complete, the model was honest,
+the policy was appropriate, or the human-readable rationale was true. Those
+remain application and governance concerns. This distinction is part of the
+protocol boundary, not a documentation disclaimer added after the fact.
+
 ## Configuration
 
 | Variable | Purpose |
@@ -124,9 +167,11 @@ See [.env.example](./.env.example) for the full environment template. Settlement
 ## Development
 
 ```bash
-pnpm typecheck
-pnpm lint
-pnpm build
+pnpm check
+pnpm audit --prod
+
+cd axl/source
+go test ./...
 ```
 
 | Path | Contents |
@@ -139,3 +184,28 @@ pnpm build
 | [`scripts/`](./scripts) | Testnet bootstrap, identity verification, and mesh scripts |
 
 [Architecture notes](./ARCHITECTURE.md) · [Stellar Testnet runbook](./STELLAR_TESTNET.md) · [AXL transport docs](./axl/source/README.md)
+
+## Maintaining AgentMesh
+
+[Gurcan Karagoz (`@gurcankrgg`)](https://github.com/gurcankrgg) is the repository
+owner and primary maintainer. The maintenance surface spans the Next.js UI,
+Express orchestration service, model adapters, Stellar transaction signer,
+Horizon registry, AXL transport integration, deployments, dependency updates,
+security reports, and contributor review.
+
+The project is intentionally explicit about current limits: there are no
+production users, package-download claims, or Mainnet guarantees. Public
+evidence should precede stronger claims.
+
+Current priorities:
+
+- [ ] durable, restart-safe task and event persistence;
+- [ ] execution idempotency and replay protection;
+- [ ] adversarial model-output and authorization tests;
+- [ ] key rotation and incident-response runbooks;
+- [ ] independently repeatable Testnet execution evidence; and
+- [ ] a reviewed licensing boundary for AgentMesh and the AXL snapshot.
+
+Focused contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), use
+the pull-request checklist, and report vulnerabilities through the private
+process in [SECURITY.md](SECURITY.md).

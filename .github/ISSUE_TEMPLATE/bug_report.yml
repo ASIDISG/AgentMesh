@@ -1,0 +1,50 @@
+name: Bug report
+description: Report reproducible AgentMesh behavior that does not match its documented boundary.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include API keys, secret seeds, or vulnerability details. Use private security reporting for exploitable issues.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide the smallest safe Testnet-only reproduction.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      placeholder: Full commit SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Dashboard
+        - Express API
+        - Agent pipeline
+        - Stellar registry
+        - Stellar settlement
+        - AXL transport
+        - Documentation
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety check
+      options:
+        - label: I used only disposable Testnet accounts and removed all secrets.
+          required: true
