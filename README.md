@@ -14,7 +14,7 @@ An AI response can say “payment sent.” AgentMesh gives you a live task timel
 
 Built for **Stellar Meridian 2026**. Stellar provides the agent registry, native XLM settlement, and the public receipt. The repo also includes a Gensyn AXL demo for encrypted peer-to-peer messaging across separate agent processes.
 
-[Live app](https://agent-mesh-snowy.vercel.app/) · [Testnet receipt](#confirmed-testnet-transaction) · [Run locally](#quick-start) · [Architecture](#architecture) · [Contribute](CONTRIBUTING.md)
+[Live app](https://agent-mesh-snowy.vercel.app/) · [Testnet receipt](#confirmed-testnet-transaction) · [Run locally](#quick-start) · [Architecture](#architecture) · [Contribute](CONTRIBUTING.md) · [Maintainers](MAINTAINERS.md) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > AgentMesh is an experimental, Testnet-only reference implementation. It is
