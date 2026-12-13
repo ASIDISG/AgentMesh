@@ -2,6 +2,7 @@
   "name": "agent-mesh",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Stellar Testnet-native AI agents coordinating over Gensyn AXL. Built for Stellar Meridian 2026.",
   "scripts": {
     "dev": "next dev",

@@ -3,6 +3,10 @@
 AgentMesh integrates third-party packages through `package.json` and `go.mod`.
 Their respective licenses remain with their copyright holders.
 
+The repository's root MIT License applies to original AgentMesh code. It does
+not apply to the third-party source under `axl/source`, and the AgentMesh
+maintainer does not grant rights to that directory.
+
 ## Gensyn AXL source snapshot
 
 The `axl/source` directory is a source snapshot of

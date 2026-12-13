@@ -3,6 +3,7 @@
 <img align="right" src="./public/AgentMesh.jpg" alt="AgentMesh logo" width="124" />
 
 [![CI](https://github.com/gurcankrgg/AgentMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/gurcankrgg/AgentMesh/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
 ![Network](https://img.shields.io/badge/network-Stellar%20Testnet-7c3aed)
 ![Status](https://img.shields.io/badge/status-experimental-f59e0b)
 [![Security policy](https://img.shields.io/badge/security-policy-0f766e)](SECURITY.md)
@@ -209,3 +210,10 @@ Current priorities:
 Focused contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), use
 the pull-request checklist, and report vulnerabilities through the private
 process in [SECURITY.md](SECURITY.md).
+
+## License
+
+Original AgentMesh code is available under the [MIT License](LICENSE).
+The vendored `axl/source` snapshot is excluded from that grant and remains
+subject to its upstream terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+before redistributing AXL source or binaries.
