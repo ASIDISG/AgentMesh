@@ -1,3 +1,4 @@
+import { endpointConfig } from "@/lib/config/runtime";
 import { Orbit } from "lucide-react";
 import { AgentCard } from "@/components/agent-card";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +8,7 @@ import type { Agent } from "@/lib/types";
 
 async function getAgents(): Promise<Agent[]> {
   try {
-    const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+    const base = endpointConfig(process.env).appUrl;
     const response = await fetch(`${base}/api/agents`, {
       next: { revalidate: 30 },
     });

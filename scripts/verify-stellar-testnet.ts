@@ -1,16 +1,10 @@
 #!/usr/bin/env tsx
-import { config } from "dotenv";
 import { Horizon } from "@stellar/stellar-sdk";
+import { exitOnBadConfig } from "@/lib/config/load-env";
+import { discoveryConfig } from "@/lib/config/runtime";
 
-config({ path: ".env.local" });
-config();
-
-const horizonUrl =
-  process.env.STELLAR_HORIZON_URL ?? "https://horizon-testnet.stellar.org";
-const accounts = (process.env.STELLAR_AGENT_ACCOUNTS ?? "")
-  .split(",")
-  .map((account) => account.trim())
-  .filter(Boolean);
+exitOnBadConfig("verify", ["discovery"]);
+const { horizonUrl, accounts } = discoveryConfig(process.env);
 
 if (accounts.length !== 3) {
   throw new Error("Expected exactly 3 accounts in STELLAR_AGENT_ACCOUNTS");

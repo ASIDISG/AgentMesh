@@ -3,8 +3,6 @@ import { MOCK_AGENTS } from "@/lib/mock/seed";
 import { configuredAgentAccounts, STELLAR_TESTNET } from "./config";
 import type { Agent, AgentCapability, AgentRole } from "@/lib/types";
 
-const server = new Horizon.Server(STELLAR_TESTNET.horizonUrl);
-
 export async function discoverAgents(): Promise<Agent[]> {
   const accounts = configuredAgentAccounts();
   if (accounts.length === 0) {
@@ -35,7 +33,7 @@ async function loadAgent(stellarAccount: string): Promise<Agent> {
     throw new Error(`Invalid Stellar public key: ${stellarAccount}`);
   }
 
-  const account = await server.loadAccount(stellarAccount);
+  const account = await new Horizon.Server(STELLAR_TESTNET.horizonUrl).loadAccount(stellarAccount);
   const data = Object.fromEntries(
     Object.entries(account.data_attr).map(([key, value]) => [
       key,

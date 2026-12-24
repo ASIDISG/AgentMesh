@@ -1,6 +1,7 @@
-import { config } from "dotenv";
+import { exitOnBadConfig } from "@/lib/config/load-env";
 import express from "express";
 import { nanoid } from "nanoid";
+import { configProblems, endpointConfig, executionConfig } from "@/lib/config/runtime";
 import { discoverAgents } from "@/lib/stellar/registry";
 import { StellarTestnetClient } from "@/lib/stellar/client";
 import { analyzeToken } from "@/agents/research-alpha/skills";
@@ -13,8 +14,9 @@ import type {
 } from "@/lib/types";
 import { TaskCreateInputSchema } from "@/lib/types";
 
-config({ path: ".env.local" });
-config();
+// Discovery and endpoints must be valid to start. Model and execution settings
+// are checked when a task is submitted, so read-only use needs no credentials.
+exitOnBadConfig("server", ["discovery", "endpoints"]);
 
 const ORCHESTRATOR = "orchestrator";
 const EXECUTOR = "execution-node";
@@ -139,9 +141,10 @@ app.post("/tasks", (req, res) => {
     return res.status(400).json({ error: "invalid_input", issues: parsed.error.issues });
   }
 
-  if (!process.env.GROQ_API_KEY?.trim() && !process.env.ANTHROPIC_API_KEY?.trim()) {
+  const problems = configProblems(["model", "execution"], process.env);
+  if (problems.length) {
     return res.status(503).json({
-      error: "Set GROQ_API_KEY or ANTHROPIC_API_KEY on the AgentMesh backend and restart it.",
+      error: `Fix the AgentMesh backend configuration and restart it: ${problems.join("; ")}.`,
     });
   }
 
@@ -302,14 +305,12 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
   });
 
   try {
-    const client = new StellarTestnetClient(
-      process.env.STELLAR_EXECUTOR_SECRET ?? "",
-      process.env.STELLAR_HORIZON_URL
-    );
+    const settings = executionConfig(process.env);
+    const client = new StellarTestnetClient(settings.secret, settings.horizonUrl);
     const result = await client.settleAndRecordAudit({
       taskId,
-      destination: process.env.STELLAR_EXECUTION_DESTINATION ?? "",
-      amountXlm: process.env.STELLAR_EXECUTION_AMOUNT_XLM ?? "0.0000001",
+      destination: settings.destination,
+      amountXlm: settings.amountXlm,
       participants: [researcher.name, evaluator.name, executor.name],
       riskScore: risk.risk_score as number | undefined,
       riskDecision: "approved",
@@ -363,7 +364,12 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
   }
 }
 
-const port = process.env.PORT ?? 4000;
+const { port } = endpointConfig(process.env);
 app.listen(port, () =>
   console.log(`[server] AgentMesh Stellar Testnet backend on :${port}`)
 );
+
+const missing = configProblems(["model", "execution"], process.env);
+if (missing.length) {
+  console.warn(`[server] Read-only mode, tasks will be refused: ${missing.join("; ")}`);
+}

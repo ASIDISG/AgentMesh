@@ -5,7 +5,7 @@
  *
  * On approval, forwards the execution intent to execution-node over AXL.
  */
-import "dotenv/config";
+import { exitOnBadConfig } from "@/lib/config/load-env";
 import { AgentRunner } from "@/agents/shared/runner";
 import { AXLClient } from "@/lib/axl/client";
 import { discoverAgents } from "@/lib/stellar/registry";
@@ -14,6 +14,8 @@ import { scoreRisk, decideGoNoGo } from "./skills";
 const AGENT_NAME = "risk-sentinel";
 const AXL_PORT = 9004;
 const A2A_PORT = 8004;
+
+exitOnBadConfig(AGENT_NAME, ["discovery", "model", "endpoints"]);
 
 const runner = new AgentRunner(AGENT_NAME, AXL_PORT, A2A_PORT);
 const axl = new AXLClient(AXL_PORT);
