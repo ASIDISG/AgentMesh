@@ -27,6 +27,9 @@ versioning for repository releases while it remains experimental.
 
 - A failed or out-of-order refresh no longer clears or rolls back the task list.
 - Hidden task tabs stop polling and refresh as soon as they are visible again.
+- `Idempotency-Key` support for task submission across the dashboard, Next.js
+  proxy, and Express API. Identical retries return the original task and changed
+  payloads return `409`. Keys are held in memory and clear on restart.
 
 ## [0.1.0] - 2026-12-13
 
