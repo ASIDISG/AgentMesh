@@ -20,6 +20,13 @@ versioning for repository releases while it remains experimental.
 - The agent directory shows demo identities only when no accounts are
   configured, and labels them. It previously showed them for any failure.
 - Each registry account lookup is limited to five seconds.
+- Open tabs notify each other when a task is created or changes, using only the
+  task ID and a new `revision` field. Polling remains the fallback.
+
+### Fixed
+
+- A failed or out-of-order refresh no longer clears or rolls back the task list.
+- Hidden task tabs stop polling and refresh as soon as they are visible again.
 
 ## [0.1.0] - 2026-12-13
 
