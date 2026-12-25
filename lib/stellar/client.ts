@@ -6,10 +6,18 @@ import {
   Memo,
   Networks,
   Operation,
-  StrKey,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
+import { auditEntryNames, sanitizeTaskId } from "./audit";
 import { STELLAR_TESTNET } from "./config";
+import {
+  createHorizonServer,
+  PreflightError,
+  preflightSettlement,
+} from "./preflight";
+
+export { sanitizeTaskId };
+
 import { withAccountLock, withDeadline } from "./account-lock";
 
 export type SettlementRequest = {
@@ -36,7 +44,7 @@ export type SettlementResult = {
 };
 
 /** The Horizon calls a settlement makes. */
-export type SettlementServer = Pick<Horizon.Server, "loadAccount" | "fetchBaseFee" | "submitTransaction">;
+export type SettlementServer = Horizon.Server;
 
 /** A transaction is invalid after this long, so an unanswered one can no longer apply. */
 const TRANSACTION_TIMEOUT_SECONDS = 60;
@@ -50,14 +58,14 @@ export class StellarTestnetClient {
 
   constructor(
     secret: string,
-    horizonUrl = STELLAR_TESTNET.horizonUrl,
+    horizonUrl: string | Horizon.Server = STELLAR_TESTNET.horizonUrl,
     { server, deadlineMs = HORIZON_DEADLINE_MS }: { server?: SettlementServer; deadlineMs?: number } = {}
   ) {
     if (!secret) {
       throw new Error("STELLAR_EXECUTOR_SECRET is required for testnet execution");
     }
     this.signer = Keypair.fromSecret(secret);
-    this.server = server ?? new Horizon.Server(horizonUrl);
+    this.server = server ?? (typeof horizonUrl === "string" ? createHorizonServer(horizonUrl) : horizonUrl);
     this.deadlineMs = deadlineMs;
   }
 
@@ -66,20 +74,23 @@ export class StellarTestnetClient {
   }
 
   async settleAndRecordAudit(request: SettlementRequest): Promise<SettlementResult> {
-    if (!StrKey.isValidEd25519PublicKey(request.destination)) {
-      throw new Error("STELLAR_EXECUTION_DESTINATION must be a valid G... account");
-    }
-
     // Held from reading the sequence until Horizon answers, so two tasks never
     // build on the same sequence number. Other source accounts do not wait.
     return withAccountLock(this.publicKey, () => this.submitSettlement(request));
   }
 
   private async submitSettlement(request: SettlementRequest): Promise<SettlementResult> {
-    // Read on every call: a failed attempt leaves nothing cached behind.
-    const source = await withDeadline(this.server.loadAccount(this.publicKey), this.deadlineMs, "loading the account");
-    const baseFee = await withDeadline(this.server.fetchBaseFee(), this.deadlineMs, "reading the base fee");
-    const auditKey = `audit.${sanitizeTaskId(request.taskId)}`;
+    const { report, sourceAccount } = await preflightSettlement(this.server, {
+      source: this.publicKey,
+      destination: request.destination,
+      amountXlm: request.amountXlm,
+      taskId: request.taskId,
+    });
+    if (!report.ok || !report.estimate || !sourceAccount) {
+      throw new PreflightError(report);
+    }
+
+    const { auditKey, ...entryNames } = auditEntryNames(request.taskId);
     const auditPayload = JSON.stringify({
       taskId: request.taskId,
       participants: request.participants,
@@ -93,8 +104,8 @@ export class StellarTestnetClient {
       .update(request.participants.join(","))
       .digest("hex");
 
-    const transaction = new TransactionBuilder(source, {
-      fee: String(baseFee),
+    const transaction = new TransactionBuilder(sourceAccount, {
+      fee: String(report.estimate.baseFee),
       networkPassphrase: Networks.TESTNET,
     })
       .addOperation(
@@ -104,16 +115,16 @@ export class StellarTestnetClient {
           amount: request.amountXlm,
         })
       )
-      .addOperation(Operation.manageData({ name: `${auditKey}.sha256`, value: auditDigest }))
+      .addOperation(Operation.manageData({ name: entryNames.digest, value: auditDigest }))
       .addOperation(
         Operation.manageData({
-          name: `${auditKey}.risk`,
+          name: entryNames.risk,
           value: `${request.riskDecision}:${request.riskScore ?? "n/a"}`,
         })
       )
       .addOperation(
         Operation.manageData({
-          name: `${auditKey}.agents`,
+          name: entryNames.agents,
           value: participantDigest,
         })
       )
@@ -151,6 +162,3 @@ export class StellarTestnetClient {
   }
 }
 
-export function sanitizeTaskId(taskId: string): string {
-  return taskId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12) || "task";
-}

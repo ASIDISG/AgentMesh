@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Account, Keypair, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Keypair, Networks, type Transaction } from "@stellar/stellar-sdk";
 import { StellarTestnetClient, type SettlementServer } from "./client";
 
 const destination = Keypair.random().publicKey();
@@ -22,10 +22,20 @@ function fakeHorizon() {
   const log: string[] = [];
   const server = {
     async loadAccount(id: string) {
-      log.push(`load ${id.slice(0, 4)}`);
+      if (id !== destination) log.push(`load ${id.slice(0, 4)}`);
       await tick();
-      return new Account(id, String(sequences.get(id) ?? BigInt(100)));
+      return Object.assign(new Account(id, String(sequences.get(id) ?? BigInt(100))), {
+        balances: [{ asset_type: "native", balance: "100", selling_liabilities: "0" }],
+        subentry_count: 0, num_sponsored: 0, num_sponsoring: 0, data_attr: {},
+      });
     },
+    async root() { return { network_passphrase: Networks.TESTNET }; },
+    ledgers() {
+      return { order: () => ({ limit: () => ({
+        call: async () => ({ records: [{ base_reserve_in_stroops: 5000000 }] }),
+      }) }) };
+    },
+    async feeStats() { return { last_ledger_base_fee: "100" }; },
     async fetchBaseFee() {
       return 100;
     },

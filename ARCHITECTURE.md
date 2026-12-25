@@ -70,7 +70,8 @@ Model output is untrusted. `lib/risk/policy.ts` is the only policy used by the E
 - Bootstrap writes `.env.local` with filesystem mode `0600` and does not print secrets.
 - Every execution explicitly uses `Networks.TESTNET`.
 - Public keys are validated with Stellar StrKey before transaction construction.
-- Horizon provides sequence numbers and fee data immediately before signing.
+- Horizon provides sequence numbers, fee data, and the base reserve immediately before signing.
+- A read-only preflight confirms that Horizon serves Testnet before anything is signed.
 - Mainnet is intentionally unsupported by the current client.
 
 ## Task views across browser tabs
@@ -88,6 +89,7 @@ Notifications only make updates faster. Visible tabs keep polling, so the views 
 - Missing agent accounts stop discovery with a visible event.
 - A non-evaluator peer cannot invoke execution.
 - Missing or invalid signing configuration fails before submission.
+- A settlement preflight failure (malformed amount, missing account, insufficient funds, or unavailable Horizon) produces an `execution.failed` event before signing. See the [runbook](./STELLAR_TESTNET.md#preflight-a-settlement) for its assumptions.
 - Horizon rejection produces an `execution.failed` event.
 - A rejected risk decision completes without a payment transaction.
 - A repeated `POST /tasks` with the same `Idempotency-Key` and payload returns the original task; a changed payload returns `409`. Neither starts a pipeline. Keys are held in memory and clear on restart. See [Idempotent task submission](./README.md#idempotent-task-submission).

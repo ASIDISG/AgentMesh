@@ -35,6 +35,9 @@ versioning for repository releases while it remains experimental.
   transaction and audit namespace, with audit-key filtering and pagination.
 - `STELLAR_EXECUTOR_ACCOUNT` for the public executor address used by the audit view.
 - Unit coverage for the verifier and audit adapter using deterministic Horizon fixtures.
+- Read-only settlement preflight, shared by the execution path and the
+  `pnpm stellar:preflight` operator command. Insufficient funds, malformed
+  amounts, and missing accounts now fail before signing.
 
 ## [0.1.0] - 2026-12-13
 
