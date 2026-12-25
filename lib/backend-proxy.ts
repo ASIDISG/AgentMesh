@@ -129,7 +129,12 @@ export async function proxyEventStream(
   let upstream: Response;
   try {
     upstream = await fetch(`${baseUrl}${path}`, {
-      headers: { Accept: "text/event-stream" },
+      headers: {
+        Accept: "text/event-stream",
+        ...(request.headers.get("last-event-id")
+          ? { "Last-Event-ID": request.headers.get("last-event-id")! }
+          : {}),
+      },
       cache: "no-store",
       signal: linked.signal,
     });

@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { installShutdownSignals, ShutdownCoordinator } from "./shutdown";
 import { nanoid } from "nanoid";
 import { SseHub } from "@/lib/events/sse-hub";
+import { eventsToReplay } from "@/lib/events/stream";
 import { sseData } from "@/lib/events/sse";
 import { discoverAgents } from "@/lib/stellar/registry";
 import { selectAgentForSkill, type SkillSelectionRejection } from "@/lib/skills/dispatch";
@@ -24,7 +25,7 @@ const app = express();
 app.use(express.json());
 app.use((_req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key");
+  res.header("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key, Last-Event-ID");
   next();
 });
 
@@ -184,7 +185,10 @@ app.get("/stream/:taskId", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
-  const replay = (store.get(taskId)?.events ?? []).map(sseData);
+  const replay = eventsToReplay(
+    store.get(taskId)?.events ?? [],
+    req.get("Last-Event-ID")
+  ).events.map(sseData);
   openStreams.add(res);
   res.once("close", () => openStreams.delete(res));
   streams.subscribe(taskId, res, replay);
@@ -266,11 +270,30 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
     layer: "gensyn",
     payloadPreview: `Invoking analyze_token on ${researcher.name}`,
   });
-  const research = (await analyzeToken({
-    task_id: taskId,
-    prompt: task.prompt,
-    category: task.category,
-  })) as Record<string, unknown>;
+  let research: Record<string, unknown>;
+  try {
+    research = {
+      ...(await analyzeToken({
+        task_id: taskId,
+        prompt: task.prompt,
+        category: task.category,
+      })),
+    };
+  } catch {
+    /* Missing/unusable evidence: surface the actionable failure and stop
+       before risk scoring or execution — no placeholder findings. */
+    emit({
+      taskId,
+      type: "execution.failed",
+      fromAgent: researcher.name,
+      skill: "analyze_token",
+      layer: "gensyn",
+      payloadPreview:
+        "Research failed: missing or invalid research evidence",
+      data: { error: "invalid_research_evidence" },
+    });
+    return;
+  }
   emit({
     taskId,
     type: "skill.responded",

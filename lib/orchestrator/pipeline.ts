@@ -19,6 +19,7 @@ import {
 } from "@/lib/risk/policy";
 import { nanoid } from "nanoid";
 import type { Agent, CoordinationEvent } from "@/lib/types";
+import { validateTokenResearch } from "@/lib/research/findings";
 
 const ORCHESTRATOR_AGENT = "orchestrator";
 const ORCHESTRATOR_AXL_PORT = 9002;
@@ -197,7 +198,9 @@ async function runViaAXL(
       category: task.category,
     }, 45_000);
     if (resp.error) throw new Error(resp.error.message);
-    researchResult = (resp.result as Record<string, unknown>) ?? {};
+    /* Delegated output is untrusted too: only validated findings may be
+       presented on the timeline or forwarded to risk scoring. */
+    researchResult = { ...validateTokenResearch(resp.result) };
     emit({
       taskId,
       type: "skill.responded",
@@ -213,7 +216,7 @@ async function runViaAXL(
       type: "execution.failed",
       fromAgent: researcher.name,
       layer: "gensyn",
-      payloadPreview: `research-alpha AXL error: ${err instanceof Error ? err.message : "connection failed"}`,
+      payloadPreview: err instanceof Error ? err.message : "research-alpha AXL error: connection failed",
     });
     return;
   }
@@ -317,7 +320,7 @@ async function runDirect(
       type: "execution.failed",
       fromAgent: researcher.name,
       layer: "gensyn",
-      payloadPreview: `research-alpha error: ${err instanceof Error ? err.message : "failed"}`,
+      payloadPreview: err instanceof Error ? err.message : "research-alpha error: failed",
     });
     return;
   }
