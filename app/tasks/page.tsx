@@ -1,5 +1,7 @@
 "use client";
 
+import { ProxyRetryNotice } from "@/components/proxy-retry-notice";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -12,19 +14,22 @@ import type { Task } from "@/lib/types";
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(
     () =>
       watchTaskList(
         (next) => {
+          setLoadError(!next);
           if (next) setTasks(next);
           setLoading(false);
         },
         { intervalMs: 3000 }
       ),
-    []
+    [retryKey]
   );
 
   function toggleSelected(id: string) {
@@ -54,6 +59,7 @@ export default function TasksPage() {
         </Button>
       </div>
 
+      {loadError && <ProxyRetryNotice onRetry={() => setRetryKey((key) => key + 1)} />}
       {selected.length > 0 && (
         <div
           role="region"

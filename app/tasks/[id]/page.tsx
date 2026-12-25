@@ -1,5 +1,7 @@
 "use client";
 
+import { ProxyRetryNotice } from "@/components/proxy-retry-notice";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { TaskDetailClient } from "./task-detail-client";
@@ -8,6 +10,7 @@ import { watchTask, type TaskDetail } from "@/lib/tasks/watch";
 export default function TaskPage() {
   const { id } = useParams<{ id: string }>();
   const [detail, setDetail] = useState<TaskDetail | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const watcher = useRef<ReturnType<typeof watchTask> | null>(null);
 
@@ -26,7 +29,7 @@ export default function TaskPage() {
       watcher.current = null;
       current.stop();
     };
-  }, [id]);
+  }, [id, retryKey]);
 
   // Includes revisions seen on the event stream before the next poll.
   const announceRevision = useCallback((revision: number | undefined) => {
@@ -48,8 +51,8 @@ export default function TaskPage() {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="text-center space-y-2">
-          <p className="text-lg font-medium">Task not found</p>
-          <p className="text-muted-foreground text-sm">ID: {id}</p>
+          <p className="text-lg font-medium">Task unavailable</p>
+          <ProxyRetryNotice message="This task may be missing or the server may be unavailable." onRetry={() => setRetryKey((key) => key + 1)} />
         </div>
       </div>
     );
