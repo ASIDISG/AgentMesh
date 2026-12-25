@@ -1,5 +1,7 @@
 import { config } from "dotenv";
 import express from "express";
+import { pathToFileURL } from "node:url";
+import { installShutdownSignals, ShutdownCoordinator } from "./shutdown";
 import { nanoid } from "nanoid";
 import { SseHub } from "@/lib/events/sse-hub";
 import { sseData } from "@/lib/events/sse";
@@ -24,7 +26,18 @@ app.use((_req, res, next) => {
   next();
 });
 
-const store = new Map<string, TaskRecord>();
+type ManagedRecord = TaskRecord & {
+  submissionState?: "not_started" | "submission_started" | "confirmed";
+  submissionTxHash?: string;
+};
+const store = new Map<string, ManagedRecord>();
+const activePipelines = new Set<Promise<void>>();
+const openStreams = new Set<express.Response>();
+let shuttingDown = false;
+function closeStreams(): void {
+  for (const response of openStreams) response.end();
+  openStreams.clear();
+}
 const streams = new SseHub();
 
 function emit(event: Omit<CoordinationEvent, "id" | "timestamp">): void {
@@ -141,33 +154,57 @@ app.get("/tasks/:id", (req, res) => {
 
 app.post(
   "/tasks",
+  (_req, res, next) => {
+    if (shuttingDown) {
+      res.status(503).json({ error: "shutting_down" });
+      return;
+    }
+    next();
+  },
   createTaskHandler({
     store,
     isConfigured: () =>
       Boolean(process.env.GROQ_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim()),
     launch: (task) => {
-      runPipeline(task.id, task).catch((error) => {
-        console.error("[pipeline]", error);
-        emit({
-          taskId: task.id,
-          type: "execution.failed",
-          fromAgent: ORCHESTRATOR,
-          layer: "system",
-          payloadPreview: "Agent discovery or evaluation failed. Check the backend logs.",
-        });
-      });
+      const record = store.get(task.id);
+      if (record) record.submissionState = "not_started";
+      startPipeline(task.id, task);
     },
   })
 );
 
 app.get("/stream/:taskId", (req, res) => {
+  if (shuttingDown) {
+    res.status(503).end();
+    return;
+  }
   const { taskId } = req.params;
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
   const replay = (store.get(taskId)?.events ?? []).map(sseData);
+  openStreams.add(res);
+  res.once("close", () => openStreams.delete(res));
   streams.subscribe(taskId, res, replay);
 });
+
+function startPipeline(taskId: string, task: Task): void {
+  const pipeline = runPipeline(taskId, task).catch((error) => {
+    console.error("[pipeline]", error);
+    emit({
+      taskId,
+      type: "execution.failed",
+      fromAgent: ORCHESTRATOR,
+      layer: "system",
+      payloadPreview: "Agent discovery or evaluation failed. Check the backend logs.",
+    });
+  });
+  activePipelines.add(pipeline);
+  void pipeline.then(
+    () => activePipelines.delete(pipeline),
+    () => activePipelines.delete(pipeline)
+  );
+}
 
 async function runPipeline(taskId: string, task: Task): Promise<void> {
   emit({
@@ -268,6 +305,16 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
   });
 
   try {
+    if (shuttingDown) {
+      emit({
+        taskId,
+        type: "execution.failed",
+        fromAgent: EXECUTOR,
+        layer: "stellar",
+        payloadPreview: "Shutdown requested before Stellar Testnet submission started",
+      });
+      return;
+    }
     const client = new StellarTestnetClient(
       process.env.STELLAR_EXECUTOR_SECRET ?? "",
       process.env.STELLAR_HORIZON_URL
@@ -280,7 +327,18 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
       riskScore: risk.risk_score as number | undefined,
       riskDecision: "approved",
       outcome: "Agent risk policy approved Stellar Testnet settlement",
+      shouldSubmit: () => !shuttingDown,
+      onSubmissionStarted: (txHash) => {
+        const record = store.get(taskId);
+        if (!record) return;
+        record.submissionState = "submission_started";
+        record.submissionTxHash = txHash;
+        task.executionTxHash = txHash;
+      },
     });
+    const record = store.get(taskId);
+    if (record) record.submissionState = "confirmed";
+    if (record) record.submissionTxHash = result.txHash;
     emit({
       taskId,
       type: "execution.confirmed",
@@ -334,7 +392,35 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
   }
 }
 
-const port = process.env.PORT ?? 4000;
-app.listen(port, () =>
-  console.log(`[server] AgentMesh Stellar Testnet backend on :${port}`)
-);
+export { app };
+
+export function startServer(): void {
+  const port = process.env.PORT ?? 4000;
+  const server = app.listen(port, () =>
+    console.log(`[server] AgentMesh Stellar Testnet backend on :${port}`)
+  );
+  const graceMs = Number(process.env.SHUTDOWN_GRACE_MS ?? 10_000);
+  const coordinator = new ShutdownCoordinator({
+    graceMs,
+    closeServer: (callback) => server.close(callback),
+    closeStreams,
+    activeWork: () => activePipelines,
+  });
+
+  let exitStarted = false;
+  installShutdownSignals(
+    () => {
+      shuttingDown = true;
+      return coordinator.shutdown();
+    },
+    (code) => {
+      if (exitStarted) return;
+      exitStarted = true;
+      process.exit(code);
+    }
+  );
+}
+
+const isEntrypoint =
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isEntrypoint) startServer();
