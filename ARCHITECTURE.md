@@ -56,6 +56,10 @@ Each task has a `revision` that the Express service increases with every event. 
 
 Notifications only make updates faster. Visible tabs keep polling, so the views still converge if `BroadcastChannel` is unavailable or a message is lost. Hidden tabs stop polling, ignore notifications, and refresh when they become visible. A failed refresh leaves the current view in place.
 
+## Event stream backpressure
+
+`GET /stream/:taskId` writes to a client only while its socket accepts data. When `write()` reports backpressure, frames wait in a per-client queue until `drain`. A client with more than 100 queued live events is disconnected; no event is skipped within a connection, and the browser reconnects and receives the task history again. History replay honors the same backpressure and does not count against the limit. `GET /health` reports `streams`: active clients and tasks, queued and dropped frames, and overflow and error disconnects.
+
 ## Failure behavior
 
 - Missing agent accounts stop discovery with a visible event.
