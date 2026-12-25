@@ -3,7 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
-import { StellarTestnetClient } from "./client";
+import { taskAuditNamespace, StellarTestnetClient } from "./client";
 import {
   createHorizonServer,
   formatXlm,
@@ -15,6 +15,7 @@ import {
 // Throwaway keys and a loopback Horizon fixture: no test touches a real network.
 const executor = Keypair.random();
 const recipient = Keypair.random();
+const prefix = taskAuditNamespace("task-1");
 const SOURCE = executor.publicKey();
 const DESTINATION = recipient.publicKey();
 
@@ -177,9 +178,9 @@ test("an account below its reserve reports a negative available balance", async 
 
 test("existing audit entries need no new reserve", async () => {
   const source = fixture.accounts[SOURCE];
-  source.data = { "audit.task1.sha256": "AA==", "audit.task1.risk": "AA==" };
+  source.data = { [`${prefix}.sha256`]: "AA==", [`${prefix}.risk`]: "AA==" };
   assert.equal((await preflight({ taskId: "task-1" })).estimate?.newDataEntries, 1);
-  source.data["audit.task1.agents"] = "AA==";
+  source.data[`${prefix}.agents`] = "AA==";
   const existing = await preflight({ taskId: "task-1" });
   assert.equal(existing.estimate?.newDataEntries, 0);
   assert.equal(existing.estimate?.newEntryReserve, BigInt(0));
@@ -321,8 +322,14 @@ test("a passing settlement signs exactly what the preflight estimated", async ()
     transaction.operations.map((operation) =>
       operation.type === "manageData" ? operation.name : operation.type
     ),
-    ["payment", "audit.task1.sha256", "audit.task1.risk", "audit.task1.agents"]
+    ["payment", `${prefix}.sha256`, `${prefix}.risk`, `${prefix}.agents`]
   );
   const [payment] = transaction.operations;
   assert.ok(payment.type === "payment" && payment.amount === "0.0000001");
+});
+
+test("settlement refuses to replace an existing audit entry", async () => {
+  fixture.accounts[SOURCE].data[`${prefix}.risk`] = "AA==";
+  await assert.rejects(settle(), /Audit entries already exist/);
+  assert.equal(submitted.length, 0);
 });

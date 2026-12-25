@@ -9,7 +9,7 @@ import {
 } from "./horizon";
 
 const AUDIT_NAMESPACES = ["sha256", "risk", "agents"] as const;
-const AUDIT_NAME_PATTERN = /^audit\.([a-z0-9]{1,12})\.([a-z0-9_]{1,20})$/;
+const AUDIT_NAME_PATTERN = /^audit\.(v1\.[a-f0-9]{32}|[a-z0-9]{1,12})\.([a-z0-9_]{1,20})$/;
 const DEFAULT_PAGE_LIMIT = 50;
 const MAX_PAGE_LIMIT = 200;
 const MAX_OPERATION_PAGES = 5;
@@ -331,7 +331,7 @@ function formatAuditValue(namespace: AuditEntryNamespace, value: string | null):
 
 function taskReferenceFromMemo(memo: string | null | undefined): string | null {
   if (!memo) return null;
-  const match = /^agentmesh:([a-z0-9]{1,12})$/i.exec(memo.trim());
+  const match = /^agentmesh:(v1\.[a-f0-9]{32}|[a-z0-9]{1,12})$/i.exec(memo.trim());
   return match ? match[1] : null;
 }
 

@@ -8,7 +8,7 @@ import {
   Operation,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
-import { auditEntryNames, sanitizeTaskId } from "./audit";
+import { auditEntryNames, sanitizeTaskId, taskAuditNamespace } from "./audit";
 import { STELLAR_TESTNET } from "./config";
 import {
   createHorizonServer,
@@ -16,7 +16,7 @@ import {
   preflightSettlement,
 } from "./preflight";
 
-export { sanitizeTaskId };
+export { sanitizeTaskId, taskAuditNamespace };
 
 import { withAccountLock, withDeadline } from "./account-lock";
 
@@ -91,6 +91,9 @@ export class StellarTestnetClient {
     }
 
     const { auditKey, ...entryNames } = auditEntryNames(request.taskId);
+    if (Object.values(entryNames).some((name) => Object.hasOwn(sourceAccount.data_attr, name))) {
+      throw new Error("Audit entries already exist for this task. Check the previous transaction before retrying.");
+    }
     const auditPayload = JSON.stringify({
       taskId: request.taskId,
       participants: request.participants,
@@ -160,5 +163,44 @@ export class StellarTestnetClient {
       amountXlm: request.amountXlm,
     };
   }
-}
 
+  /**
+   * Looks up audit data for a task from Stellar account data.
+   *
+   * Checks the v1 namespace first.  If no v1 entry is found, falls back to the
+   * legacy sanitized key so that receipts written before the fix remain readable.
+   * Unrelated account data entries are left untouched in both cases.
+   */
+  async lookupAuditReceipt(
+    accountId: string,
+    taskId: string,
+  ): Promise<{ namespace: string; legacy: boolean; data: Record<string, string> } | null> {
+    const account = await this.server.loadAccount(accountId);
+    const raw = account.data_attr as Record<string, string>;
+    const decode = (v: string) => Buffer.from(v, "base64").toString("utf8");
+
+    // Try v1 namespace first.
+    const v1Prefix = taskAuditNamespace(taskId);
+    const v1Entries = Object.entries(raw).filter(([k]) => k.startsWith(`${v1Prefix}.`));
+    if (v1Entries.length > 0) {
+      return {
+        namespace: v1Prefix,
+        legacy: false,
+        data: Object.fromEntries(v1Entries.map(([k, v]) => [k, decode(v)])),
+      };
+    }
+
+    // Fall back to the legacy sanitized namespace.
+    const legacyPrefix = `audit.${sanitizeTaskId(taskId)}`;
+    const legacyEntries = Object.entries(raw).filter(([k]) => k.startsWith(`${legacyPrefix}.`));
+    if (legacyEntries.length > 0) {
+      return {
+        namespace: legacyPrefix,
+        legacy: true,
+        data: Object.fromEntries(legacyEntries.map(([k, v]) => [k, decode(v)])),
+      };
+    }
+
+    return null;
+  }
+}
