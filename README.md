@@ -80,6 +80,8 @@ Check the configuration and Testnet dependencies before starting:
 pnpm stack:doctor
 ```
 
+On the dashboard, a task-in-progress can be saved as a named draft, restored later, exported to JSON, or imported back. Drafts are stored locally and validated on save; restoring a draft only populates the form and never submits it.
+
 Start the backend and web app together from the repository root.
 
 ```bash
