@@ -30,6 +30,11 @@ versioning for repository releases while it remains experimental.
 - `Idempotency-Key` support for task submission across the dashboard, Next.js
   proxy, and Express API. Identical retries return the original task and changed
   payloads return `409`. Keys are held in memory and clear on restart.
+- Read-only settlement verifier with per-check results in the task execution panel.
+- Read-only audit history browser that groups executor `manageData` writes by
+  transaction and audit namespace, with audit-key filtering and pagination.
+- `STELLAR_EXECUTOR_ACCOUNT` for the public executor address used by the audit view.
+- Unit coverage for the verifier and audit adapter using deterministic Horizon fixtures.
 
 ## [0.1.0] - 2026-12-13
 
