@@ -12,6 +12,7 @@ import { scoreRisk } from "@/agents/risk-sentinel/skills";
 import { createTaskHandler, type TaskRecord } from "@/server/create-task";
 import type { CoordinationEvent, Task } from "@/lib/types";
 import { createReadinessHandler } from "./readiness-route";
+import { describeRiskOutcome, settleIfApproved } from "@/lib/risk/policy";
 
 config({ path: ".env.local" });
 config();
@@ -263,38 +264,47 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
     layer: "gensyn",
     payloadPreview: "Forwarding findings for risk scoring",
   });
-  const risk = (await scoreRisk({
-    task_id: taskId,
-    findings: research,
-    threshold: 6,
-  })) as Record<string, unknown>;
+  const risk = await scoreRisk({ task_id: taskId, findings: research });
   emit({
     taskId,
     type: "skill.responded",
     fromAgent: evaluator.name,
     skill: "score_risk",
     layer: "gensyn",
-    payloadPreview: `Risk score ${risk.risk_score ?? "?"}/10 — ${risk.decision ?? "?"}`,
+    payloadPreview: describeRiskOutcome(risk),
     data: risk,
   });
 
-  if (risk.decision !== "approved") {
-    emit({
-      taskId,
-      type: "task.completed",
-      fromAgent: evaluator.name,
-      layer: "system",
-      payloadPreview: "Task completed without settlement: risk policy rejected it",
-    });
-    return;
-  }
+  await settleIfApproved(risk, {
+    blocked: (blocked) =>
+      emit({
+        taskId,
+        // A failed evaluation leaves the task failed; a valid "no" completes it.
+        type: blocked.status === "failed" ? "execution.failed" : "task.completed",
+        fromAgent: evaluator.name,
+        layer: "system",
+        payloadPreview:
+          blocked.status === "failed"
+            ? describeRiskOutcome(blocked)
+            : `Task completed without settlement. ${describeRiskOutcome(blocked)}`,
+      }),
+    settle: (approved) =>
+      settle(taskId, approved.risk_score, [researcher.name, evaluator.name, executor.name], evaluator.name),
+  });
+}
 
+async function settle(
+  taskId: string,
+  riskScore: number,
+  participants: string[],
+  evaluatorName: string,
+): Promise<void> {
   emit({
     taskId,
     type: "stellar.authorized",
     fromAgent: EXECUTOR,
     layer: "stellar",
-    payloadPreview: `Stellar registry confirms ${evaluator.name} is an evaluator`,
+    payloadPreview: `Stellar registry confirms ${evaluatorName} is an evaluator`,
   });
   emit({
     taskId,
@@ -323,8 +333,8 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
       taskId,
       destination: process.env.STELLAR_EXECUTION_DESTINATION ?? "",
       amountXlm: process.env.STELLAR_EXECUTION_AMOUNT_XLM ?? "0.0000001",
-      participants: [researcher.name, evaluator.name, executor.name],
-      riskScore: risk.risk_score as number | undefined,
+      participants,
+      riskScore,
       riskDecision: "approved",
       outcome: "Agent risk policy approved Stellar Testnet settlement",
       shouldSubmit: () => !shuttingDown,
@@ -333,7 +343,7 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
         if (!record) return;
         record.submissionState = "submission_started";
         record.submissionTxHash = txHash;
-        task.executionTxHash = txHash;
+        record.task.executionTxHash = txHash;
       },
     });
     const record = store.get(taskId);
@@ -354,7 +364,7 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
         sourceAccount: result.sourceAccount,
         destinationAccount: result.destinationAccount,
         amountXlm: result.amountXlm,
-        participants: [researcher.name, evaluator.name, executor.name],
+        participants,
         logs: [
           `payment ${result.amountXlm} XLM`,
           `audit key ${result.auditKey}`,

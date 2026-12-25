@@ -4,6 +4,7 @@ import { AgentRunner } from "@/agents/shared/runner";
 import { isAuthorizedEvaluator } from "@/agents/shared/auth-stellar";
 import { StellarTestnetClient } from "@/lib/stellar/client";
 import { env } from "@/agents/shared/env";
+import { meetsRiskThreshold } from "@/lib/risk/policy";
 
 const AGENT_NAME = "execution-node";
 const AXL_PORT = 9005;
@@ -34,7 +35,14 @@ runner.skill("execute_intent", async (params, fromPeerId) => {
     payloadPreview: "Stellar registry role check PASSED: evaluator",
   });
 
-  if (!params.approved) {
+  if (params.approved !== true || !meetsRiskThreshold(params.risk_score)) {
+    await runner["emit"]({
+      taskId,
+      type: "execution.failed",
+      fromAgent: AGENT_NAME,
+      layer: "stellar",
+      payloadPreview: "Settlement refused: no approved risk evaluation",
+    });
     return { status: "skipped", reason: "risk rejected" };
   }
 

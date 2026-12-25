@@ -58,6 +58,10 @@ Two read-only views consume the same ledger evidence without touching a signing 
 Both views use public account information only. A Horizon timeout surfaces as a
 temporarily unavailable state rather than an empty result.
 
+## Risk decision policy
+
+Model output is untrusted. `lib/risk/policy.ts` is the only policy used by the Express backend, the AXL agents and the direct fallback. An evaluation needs a numeric score from 0 to 10, a `decision` that agrees with the trusted threshold of 6, a non-empty rationale and a list of factors. Invalid JSON, missing or mistyped fields, conflicting decisions and provider errors are failed evaluations: the task timeline records a fixed reason code, never the provider output, and nothing is settled. Results received over AXL are validated again, and the executor refuses requests without an approved score.
+
 ## Security boundaries
 
 - Secret seeds are server-side only and excluded by `.gitignore`.
