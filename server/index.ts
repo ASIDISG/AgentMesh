@@ -1,3 +1,4 @@
+import { admitSettlement, readSettlementPause } from "@/lib/stellar/settlement-pause";
 import { applyEvent } from "@/lib/tasks/projection";
 import { config } from "dotenv";
 import express from "express";
@@ -72,6 +73,8 @@ app.get("/health", (_req, res) =>
     streams: streams.stats(),
   })
 );
+
+app.get("/settlement/pause", (_req, res) => { res.json(readSettlementPause()); });
 
 app.get("/ready", createReadinessHandler());
 
@@ -270,8 +273,18 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
             ? describeRiskOutcome(blocked)
             : `Task completed without settlement. ${describeRiskOutcome(blocked)}`,
       }),
-    settle: (approved) =>
-      settle(taskId, approved.risk_score, [researcher.name, evaluator.name, executor.name], evaluator.name),
+    settle: (approved) => {
+      const admission = admitSettlement(task.category);
+      if (!admission.allowed) {
+        if (admission.kind === "read-only") {
+          emit({ taskId, type: "task.completed", layer: "system", payloadPreview: "Read-only task completed without settlement" });
+        } else {
+          emit({ taskId, type: "execution.failed", layer: "stellar", payloadPreview: "Settlement paused before signing", data: { reason: admission.state.reason } });
+        }
+        return;
+      }
+      return settle(taskId, approved.risk_score, [researcher.name, evaluator.name, executor.name], evaluator.name);
+    },
   });
 }
 

@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { CoordinationTimeline } from "@/components/coordination-timeline";
+import type { SettlementPauseState } from "@/lib/stellar/settlement-pause";
 import { ExecutionPanel } from "@/components/execution-panel";
 import { ReportExportButton } from "@/components/report-export-button";
 import { TopologyWidget } from "@/components/topology-widget";
@@ -129,6 +130,23 @@ export function TaskDetailClient({
 
     return () => es.close();
   }, [task.id, isRunning]);
+
+  const [settlementPause, setSettlementPause] = useState<SettlementPauseState | null>(null);
+  /* Poll the operator pause state so the panel reflects live configuration */
+  useEffect(() => {
+    async function fetchSettlementPause() {
+      try {
+        const res = await fetch("/api/settlement/pause", { cache: "no-store" });
+        if (!res.ok) return;
+        setSettlementPause(await res.json());
+      } catch {
+        /* ignore */
+      }
+    }
+    fetchSettlementPause();
+    const t = setInterval(fetchSettlementPause, 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   /* Poll AXL topology every 5s */
   useEffect(() => {
@@ -259,7 +277,7 @@ export function TaskDetailClient({
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.45, delay: 0.15 }}
           >
-            <ExecutionPanel execution={execution} taskStatus={task.status} />
+            <ExecutionPanel settlementPause={settlementPause} execution={execution} taskStatus={task.status} />
           </motion.div>
 
           <motion.div

@@ -246,6 +246,10 @@ async function runViaAXL(
   }
 
   await applyRiskDecision(taskId, sentinel, risk, async (approved) => {
+    if (task.category !== "execution-request") {
+      emit({ taskId, type: "task.completed", layer: "system", payloadPreview: "Read-only task completed without settlement" });
+      return;
+    }
     emit({
       taskId,
       type: "axl.send",
@@ -340,6 +344,10 @@ async function runDirect(
 
   /* ── Execution ── */
   await applyRiskDecision(taskId, sentinel, risk, async (approved) => {
+    if (task.category !== "execution-request") {
+      emit({ taskId, type: "task.completed", layer: "system", payloadPreview: "Read-only task completed without settlement" });
+      return;
+    }
     emit({
       taskId,
       type: "skill.invoked",

@@ -72,6 +72,9 @@ Model output is untrusted. `lib/risk/policy.ts` is the only policy used by the E
 - Public keys are validated with Stellar StrKey before transaction construction.
 - Horizon provides sequence numbers, fee data, and the base reserve immediately before signing.
 - A read-only preflight confirms that Horizon serves Testnet before anything is signed.
+
+- Horizon provides sequence numbers and fee data immediately before signing.
+- The operator pause is re-read at admission and immediately before signing; malformed pause configuration fails closed.
 - Mainnet is intentionally unsupported by the current client.
 
 ## Task views across browser tabs
@@ -93,6 +96,9 @@ Notifications only make updates faster. Visible tabs keep polling, so the views 
 - Horizon rejection produces an `execution.failed` event.
 - A rejected risk decision completes without a payment transaction.
 - A repeated `POST /tasks` with the same `Idempotency-Key` and payload returns the original task; a changed payload returns `409`. Neither starts a pipeline. Keys are held in memory and clear on restart. See [Idempotent task submission](./README.md#idempotent-task-submission).
+
+- An operator pause emits `execution.paused`, keeps the task pending with an explicit reason, and leaves receipts and in-flight submissions untouched.
+- The local AXL simulator is a development-only transport fixture and never executes Stellar or model calls.
 
 ## Deployment
 

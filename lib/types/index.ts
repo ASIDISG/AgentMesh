@@ -134,6 +134,7 @@ export const ExecutionResultSchema = z.object({
   completedAt: z.string().optional(),
   logs: z.array(z.string()).default([]),
   errorMessage: z.string().optional(),
+  blockedReason: z.string().optional(),
 });
 export type ExecutionResult = z.infer<typeof ExecutionResultSchema>;
 

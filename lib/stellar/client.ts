@@ -1,3 +1,4 @@
+import { assertSettlementAllowed } from "./settlement-pause";
 import { createHash } from "node:crypto";
 import {
   Asset,
@@ -74,6 +75,7 @@ export class StellarTestnetClient {
   }
 
   async settleAndRecordAudit(request: SettlementRequest): Promise<SettlementResult> {
+    assertSettlementAllowed();
     // Held from reading the sequence until Horizon answers, so two tasks never
     // build on the same sequence number. Other source accounts do not wait.
     return withAccountLock(this.publicKey, () => this.submitSettlement(request));
@@ -135,6 +137,7 @@ export class StellarTestnetClient {
       .setTimeout(TRANSACTION_TIMEOUT_SECONDS)
       .build();
 
+    assertSettlementAllowed();
     transaction.sign(this.signer);
     if (request.shouldSubmit && !request.shouldSubmit()) {
       throw new Error("Stellar submission cancelled before submission");
