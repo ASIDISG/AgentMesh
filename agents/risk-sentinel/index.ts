@@ -14,7 +14,7 @@ const AGENT_NAME = "risk-sentinel";
 const AXL_PORT = 9004;
 const A2A_PORT = 8004;
 
-const runner = new AgentRunner(AGENT_NAME, AXL_PORT, A2A_PORT);
+const runner = new AgentRunner(AGENT_NAME, AXL_PORT, A2A_PORT, "evaluator");
 
 
 runner.skill("score_risk", async (params, fromPeerId) => {

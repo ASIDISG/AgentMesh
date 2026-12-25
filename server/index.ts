@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import { SseHub } from "@/lib/events/sse-hub";
 import { sseData } from "@/lib/events/sse";
 import { discoverAgents } from "@/lib/stellar/registry";
+import { selectAgentForSkill, type SkillSelectionRejection } from "@/lib/skills/dispatch";
 import { StellarTestnetClient } from "@/lib/stellar/client";
 import { analyzeToken } from "@/agents/research-alpha/skills";
 import { scoreRisk } from "@/agents/risk-sentinel/skills";
@@ -217,19 +218,44 @@ async function runPipeline(taskId: string, task: Task): Promise<void> {
   });
 
   const agents = await discoverAgents();
-  const researcher = agents.find((agent) => agent.role === "researcher");
-  const evaluator = agents.find((agent) => agent.role === "evaluator");
-  const executor = agents.find((agent) => agent.role === "executor");
-  if (!researcher || !evaluator || !executor) {
+  const researcherSelection = selectAgentForSkill(agents, "analyze_token");
+  const evaluatorSelection = selectAgentForSkill(agents, "score_risk");
+  const executorSelection = selectAgentForSkill(agents, "execute_intent");
+  if (
+    !researcherSelection.ok ||
+    !evaluatorSelection.ok ||
+    !executorSelection.ok
+  ) {
+    const failures: SkillSelectionRejection[] = [
+      researcherSelection,
+      evaluatorSelection,
+      executorSelection,
+    ].filter((selection): selection is SkillSelectionRejection => !selection.ok);
+    const missingCapabilities = [
+      ...new Set(failures.flatMap((failure) => failure.missingCapabilities)),
+    ];
     emit({
       taskId,
       type: "execution.failed",
       fromAgent: ORCHESTRATOR,
       layer: "stellar",
-      payloadPreview: "Stellar registry is missing a required agent role",
+      payloadPreview: `Missing required capabilities: ${missingCapabilities.join(", ") || "none"}`,
+      data: {
+        reason: failures[0].reason,
+        missingCapabilities,
+        failures: failures.map((failure) => ({
+          skill: failure.skill,
+          reason: failure.reason,
+          missingCapabilities: failure.missingCapabilities,
+          diagnostics: failure.diagnostics,
+        })),
+      },
     });
     return;
   }
+  const researcher = researcherSelection.agent;
+  const evaluator = evaluatorSelection.agent;
+  const executor = executorSelection.agent;
 
   emit({
     taskId,

@@ -10,7 +10,7 @@ const AGENT_NAME = "execution-node";
 const AXL_PORT = 9005;
 const A2A_PORT = 8005;
 
-const runner = new AgentRunner(AGENT_NAME, AXL_PORT, A2A_PORT);
+const runner = new AgentRunner(AGENT_NAME, AXL_PORT, A2A_PORT, "executor");
 
 runner.skill("execute_intent", async (params, fromPeerId) => {
   const taskId = String(params.task_id ?? "unknown");

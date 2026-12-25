@@ -26,6 +26,8 @@ Each AXL node has an independent ed25519 identity. The Stellar identity is a sep
 
 `STELLAR_AGENT_ACCOUNTS` lists the known testnet G-addresses. The registry loads each account from Horizon and decodes its base64 account data entries. Agent selection uses the resulting role and capability fields; UI labels and AXL routing use `agent.name` and `axl.peer_id`.
 
+`lib/skills/catalogue.ts` is the typed source of truth for skill wire names, required roles, required capabilities, input schemas and result shapes. Agent runners validate registrations against it, and delegated calls use `selectAgentForSkill` to reject unknown or incompatible skills with structured diagnostics listing missing capabilities.
+
 The executor authorizes the upstream peer by resolving the peer ID back to a Stellar account and requiring `agent.role = evaluator`. Updating that account data entry changes the live policy without redeploying the application.
 
 ## Atomic execution and audit

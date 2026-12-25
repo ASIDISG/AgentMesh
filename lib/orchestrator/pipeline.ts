@@ -5,6 +5,7 @@
  * Fallback: direct skill invocation (real LLM + Stellar Testnet, no AXL transport)
  */
 import { discoverAgents } from "@/lib/stellar/registry";
+import { selectAgentForSkill, type SkillSelectionRejection } from "@/lib/skills/dispatch";
 import { AXLClient } from "@/lib/axl/client";
 import { appendEvent, updateTaskFromEvent, getTask } from "@/lib/store/tasks";
 import bus from "@/lib/events/bus";
@@ -101,20 +102,46 @@ export async function runTaskPipeline(taskId: string): Promise<void> {
     return;
   }
 
-  const researcher = agents.find((a) => a.role === "researcher");
-  const sentinel = agents.find((a) => a.role === "evaluator");
-  const executor = agents.find((a) => a.role === "executor");
+  const researcherSelection = selectAgentForSkill(agents, "analyze_token");
+  const sentinelSelection = selectAgentForSkill(agents, "score_risk");
+  const executorSelection = selectAgentForSkill(agents, "execute_intent");
 
-  if (!researcher || !sentinel || !executor) {
+  if (
+    !researcherSelection.ok ||
+    !sentinelSelection.ok ||
+    !executorSelection.ok
+  ) {
+    const failures: SkillSelectionRejection[] = [
+      researcherSelection,
+      sentinelSelection,
+      executorSelection,
+    ].filter((selection): selection is SkillSelectionRejection => !selection.ok);
+    const missingCapabilities = [
+      ...new Set(failures.flatMap((failure) => failure.missingCapabilities)),
+    ];
     emit({
       taskId,
       type: "execution.failed",
       fromAgent: ORCHESTRATOR_AGENT,
       layer: "stellar",
-      payloadPreview: "Missing required agents in the Stellar registry",
+      payloadPreview: `Missing required capabilities: ${missingCapabilities.join(", ") || "none"}`,
+      data: {
+        reason: failures[0].reason,
+        missingCapabilities,
+        failures: failures.map((failure) => ({
+          skill: failure.skill,
+          reason: failure.reason,
+          missingCapabilities: failure.missingCapabilities,
+          diagnostics: failure.diagnostics,
+        })),
+      },
     });
     return;
   }
+
+  const researcher = researcherSelection.agent;
+  const sentinel = sentinelSelection.agent;
+  const executor = executorSelection.agent;
 
   emit({
     taskId,
