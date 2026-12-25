@@ -122,6 +122,8 @@ Each check is limited to five seconds and they run in parallel. Results name env
 
 The command reads `.env.local` and does not need the backend to be running. For a hosted backend, use `curl -i https://<backend-host>/ready`. The endpoint reuses each result for 15 seconds; `checkedAt` shows when the checks ran. AXL checks look at the backend's own loopback ports, so they are only useful where the mesh runs on the same machine.
 
+To compare two runs, select two tasks in [task history](http://localhost:3000/tasks) and open the shareable comparison route, `/compare?a=<task-id>&b=<task-id>`. The comparison aligns agent findings, risk factors, outcomes, and Testnet receipt metadata by stage and highlights changed fields. It only reads stored task records and never submits a new execution request.
+
 ## Architecture
 
 ```mermaid
