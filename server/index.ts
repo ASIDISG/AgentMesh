@@ -1,3 +1,4 @@
+import { applyEvent } from "@/lib/tasks/projection";
 import { config } from "dotenv";
 import express from "express";
 import { pathToFileURL } from "node:url";
@@ -51,83 +52,15 @@ function emit(event: Omit<CoordinationEvent, "id" | "timestamp">): void {
   };
   const record = store.get(full.taskId);
   if (record) {
-    record.events.push(full);
-    record.task.updatedAt = full.timestamp;
-    record.task.revision = record.events.length;
-    updateStatus(record.task, full);
-    if (full.type === "execution.confirmed" && full.data) {
-      const data = full.data as Record<string, unknown>;
-      record.execution = {
-        taskId: full.taskId,
-        operationId: String(data.operationId ?? ""),
-        txHash: data.txHash as string | undefined,
-        ledger: data.ledger as number | undefined,
-        feeCharged: data.feeCharged as string | undefined,
-        auditKey: data.auditKey as string | undefined,
-        sourceAccount: data.sourceAccount as string | undefined,
-        destinationAccount: data.destinationAccount as string | undefined,
-        amountXlm: data.amountXlm as string | undefined,
-        participants: data.participants as string[] | undefined,
-        status: "succeeded",
-        logs: (data.logs as string[]) ?? [],
-        chain: "stellar-testnet",
-        startedAt: full.timestamp,
-        completedAt: full.timestamp,
-      };
-    }
+    const next = applyEvent(record, full);
+    if (next === record) return;
+    // Keep the original task reference held by the idempotency reservation.
+    Object.assign(record.task, next.task);
+    if (!next.task.failureReason) delete record.task.failureReason;
+    record.events = next.events;
+    record.execution = next.execution;
   }
   streams.publish(full.taskId, sseData(full));
-}
-
-function updateStatus(task: Task, event: CoordinationEvent): void {
-  switch (event.type) {
-    case "task.submitted":
-      task.status = "submitted";
-      break;
-    case "discovery.completed":
-      if (task.status === "submitted") task.status = "discovering";
-      break;
-    case "skill.invoked":
-      if (task.status === "submitted" || task.status === "discovering") {
-        task.status = "coordinating";
-      }
-      break;
-    case "skill.responded":
-      if (event.skill === "score_risk" && event.data) {
-        const data = event.data as Record<string, unknown>;
-        task.riskScore = data.risk_score as number | undefined;
-        task.riskDecision =
-          data.decision === "approved" || data.decision === "rejected"
-            ? data.decision
-            : undefined;
-        if (data.rationale) task.finalSummary = String(data.rationale);
-      }
-      break;
-    case "execution.requested":
-      task.status = "execution-pending";
-      break;
-    case "execution.confirmed": {
-      task.status = "execution-complete";
-      const data = event.data as Record<string, unknown> | undefined;
-      task.executionTxHash = data?.txHash as string | undefined;
-      task.executionLedger = data?.ledger as number | undefined;
-      break;
-    }
-    case "audit.recorded":
-      task.auditKey = (event.data?.auditKey as string | undefined) ??
-        event.payloadPreview?.split(" ")[0];
-      break;
-    case "execution.failed":
-      task.status = "failed";
-      break;
-    case "task.completed":
-      task.status = "execution-complete";
-      break;
-  }
-
-  if (event.fromAgent && !task.participants.includes(event.fromAgent)) {
-    task.participants.push(event.fromAgent);
-  }
 }
 
 // Liveness only: never add dependency checks here. Dependencies belong in /ready.

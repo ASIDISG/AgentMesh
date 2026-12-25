@@ -7,7 +7,7 @@
 import { discoverAgents } from "@/lib/stellar/registry";
 import { selectAgentForSkill, type SkillSelectionRejection } from "@/lib/skills/dispatch";
 import { AXLClient } from "@/lib/axl/client";
-import { appendEvent, updateTaskFromEvent, getTask } from "@/lib/store/tasks";
+import { appendEvent, getTask } from "@/lib/store/tasks";
 import bus from "@/lib/events/bus";
 import {
   describeRiskOutcome,
@@ -31,7 +31,6 @@ function emit(event: Omit<CoordinationEvent, "id" | "timestamp">): void {
     timestamp: new Date().toISOString(),
   };
   appendEvent(full);
-  updateTaskFromEvent(full);
   bus.publish(full);
 }
 

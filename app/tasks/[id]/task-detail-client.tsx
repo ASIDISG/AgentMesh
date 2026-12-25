@@ -22,7 +22,7 @@ import { ExecutionPanel } from "@/components/execution-panel";
 import { ReportExportButton } from "@/components/report-export-button";
 import { TopologyWidget } from "@/components/topology-widget";
 import { cn, relativeTime } from "@/lib/utils";
-import { mergeEvents } from "@/lib/events/inspector";
+import { applyEvent } from "@/lib/tasks/projection";
 import { AGENT_MESH } from "@/lib/constants";
 import type {
   CoordinationEvent,
@@ -121,68 +121,7 @@ export function TaskDetailClient({
     es.onmessage = (e) => {
       try {
         const event: CoordinationEvent = JSON.parse(e.data);
-        setLive((previous) => {
-          const nextEvents = mergeEvents(previous.events, [event]);
-          if (nextEvents === previous.events) return previous;
-
-          const next = { ...previous.task, updatedAt: event.timestamp };
-          // The backend adds one revision per event.
-          if (next.revision !== undefined) next.revision += 1;
-          let nextExecution = previous.execution;
-          if (event.type === "discovery.completed" && next.status === "submitted")
-            next.status = "discovering";
-          if (
-            event.type === "skill.invoked" &&
-            (next.status === "submitted" || next.status === "discovering")
-          )
-            next.status = "coordinating";
-          if (event.type === "skill.responded" && event.skill === "score_risk" && event.data) {
-            const d = event.data as Record<string, unknown>;
-            if (d.risk_score !== undefined) next.riskScore = d.risk_score as number;
-            if (d.decision === "approved" || d.decision === "rejected") next.riskDecision = d.decision;
-            if (d.rationale) next.finalSummary = d.rationale as string;
-          }
-          if (event.type === "execution.requested")
-            next.status = "execution-pending";
-          if (event.type === "execution.confirmed") {
-            next.status = "execution-complete";
-            const d = event.data as Record<string, unknown> | undefined;
-            if (d?.txHash) next.executionTxHash = d.txHash as string;
-            if (d?.ledger) next.executionLedger = d.ledger as number;
-            nextExecution = {
-              taskId: task.id,
-              operationId: (d?.operationId as string) ?? "stellar-payment",
-              txHash: d?.txHash as string | undefined,
-              ledger: d?.ledger as number | undefined,
-              feeCharged: d?.feeCharged as string | undefined,
-              auditKey: d?.auditKey as string | undefined,
-              sourceAccount: d?.sourceAccount as string | undefined,
-              destinationAccount: d?.destinationAccount as string | undefined,
-              amountXlm: d?.amountXlm as string | undefined,
-              participants: d?.participants as string[] | undefined,
-              status: "succeeded",
-              logs: (d?.logs as string[]) ?? [],
-              chain: "stellar-testnet",
-              startedAt: event.timestamp,
-            };
-          }
-          if (event.type === "task.completed") {
-            next.status = "execution-complete";
-            const d = event.data as Record<string, unknown> | undefined;
-            if (d?.auditKey) next.auditKey = d.auditKey as string;
-          }
-          if (event.type === "audit.recorded") {
-            next.auditKey = event.payloadPreview?.split(" ")[0];
-          }
-          if (event.type === "execution.failed") next.status = "failed";
-          if (
-            event.fromAgent &&
-            !next.participants.includes(event.fromAgent)
-          ) {
-            next.participants = [...next.participants, event.fromAgent];
-          }
-          return { task: next, events: nextEvents, execution: nextExecution };
-        });
+        setLive((previous) => applyEvent(previous, event));
       } catch {
         /* ignore malformed messages */
       }
